@@ -860,15 +860,28 @@
 
         <div id="courseListContainer" class="space-y-2.5"></div>
 
-        <!-- 오늘의 코스 이동경로 지도 한눈에 보기 -->
+        <!-- 현위치 출발 & 중간 경유지 추가 빠른 버튼 -->
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="setStartGpsRouteBtn" class="btn-soft py-2.5 px-2.5 text-[14px]">📍 현위치 출발 설정</button>
+          <button type="button" id="openWaypointModalBtn" class="btn-soft py-2.5 px-2.5 text-[14px] border-[#A95738] text-[#8B4328]">➕ 중간 경유지 추가</button>
+        </div>
+
+        <!-- 오늘의 코스 이동경로 지도 한눈에 보기 (전체화면 + 위성/일반 최대확대 지원) -->
         <div id="courseRouteSection" class="space-y-2.5 hidden">
-          <div class="flex items-center justify-between gap-2">
-            <button type="button" id="toggleCourseRouteMapBtn" class="btn-sage flex-1 py-2.5 px-3 text-[15px]">🗺️ 이동경로 지도 한눈에 보기</button>
-            <button type="button" id="courseRouteStyleBtn" class="btn-soft px-3 py-2.5 text-[13px] hidden">🛰️ 위성</button>
-          </div>
+          <button type="button" id="toggleCourseRouteMapBtn" class="btn-sage w-full py-3 px-3 text-[15px]">🗺️ 이동경로 지도 한눈에 보기</button>
           <div id="courseRouteMapWrap" class="hidden space-y-2">
-            <div class="rounded-2xl overflow-hidden border-2 border-[#DCCBB6] bg-[#EFE6D6]">
-              <div id="courseRouteMap" style="height: 270px; width: 100%;"></div>
+            <div id="courseRouteMapCard" class="diary-card overflow-hidden p-2 space-y-2">
+              <div class="flex items-center justify-between gap-1.5 px-1 flex-wrap">
+                <span class="text-[13px] font-extrabold text-[#3A2C22]">🚗 전체 이동경로</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" id="courseRouteZoomInBtn" class="px-2.5 py-1 rounded-xl bg-[#F4EDE1] border border-[#DFD2BC] text-[14px] font-extrabold" aria-label="경로 지도 확대">＋</button>
+                  <button type="button" id="courseRouteZoomOutBtn" class="px-2.5 py-1 rounded-xl bg-[#F4EDE1] border border-[#DFD2BC] text-[14px] font-extrabold" aria-label="경로 지도 축소">－</button>
+                  <button type="button" id="courseRouteFitBtn" class="px-2 py-1 rounded-xl bg-[#E7F2EB] border border-[#C2DEC9] text-[12px] font-extrabold text-[#2B543B]">전체</button>
+                  <button type="button" id="courseRouteStyleBtn" class="px-2.5 py-1 rounded-xl bg-[#F4EDE1] border border-[#DFD2BC] text-[12px] font-extrabold text-[#3A2C22]">🛰️ 위성</button>
+                  <button type="button" id="courseRouteExpandBtn" class="px-2.5 py-1 rounded-xl bg-[#C46347] text-white text-[12px] font-extrabold">🔍 크게 보기</button>
+                </div>
+              </div>
+              <div id="courseRouteMap" class="map-canvas-box" style="height: 290px; width: 100%; border-radius: 14px;"></div>
             </div>
             <div id="courseRouteLegsBox" class="rounded-xl bg-[#FAF4EA] border border-[#E5D7C2] p-3 text-[14px] space-y-1.5"></div>
           </div>
@@ -1457,6 +1470,33 @@
     </div>
   </div>
 
+  <!-- MODAL 3E: 중간 경유지 검색 및 끼워넣기 -->
+  <div id="waypointModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="waypointModalTitle">
+    <div class="modal-sheet space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 id="waypointModalTitle" class="text-[20px] font-extrabold text-[#3A2C22]">➕ 중간 경유지 추가</h3>
+          <p class="text-[14px] text-[#746355]">중간에 들를 카페·주유소·휴게소·명소를 찾아 원하는 순서에 끼워 넣으세요.</p>
+        </div>
+        <button type="button" class="close-modal-btn btn-soft px-3 py-1.5 text-[15px] shrink-0" data-close="waypointModal">닫기</button>
+      </div>
+
+      <div>
+        <label for="waypointInsertPos" class="block text-[14px] font-bold text-[#5C4B3E] mb-1">어느 순서에 끼워 넣을까요?</label>
+        <select id="waypointInsertPos" class="w-full rounded-xl border border-[#DFD2BC] bg-white px-3.5 py-2.5 text-[15px] font-bold"></select>
+      </div>
+
+      <div class="flex gap-2">
+        <input id="waypointSearchInput" type="text" class="flex-1 rounded-xl border-2 border-[#DFD2BC] bg-white px-3.5 py-2.5 text-[16px]" placeholder="예: 함안 카페, 주유소, 휴게소" />
+        <button type="button" id="waypointSearchBtn" class="btn-primary px-4 py-2.5 text-[15px] shrink-0">검색</button>
+      </div>
+
+      <div id="waypointResultsList" class="space-y-2 max-h-72 overflow-y-auto">
+        <p class="text-[14px] text-[#8A7767] text-center py-4">중간에 들르고 싶은 장소 이름을 적고 <strong>검색</strong>을 눌러보세요.</p>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL 4: 사진 확대 Lightbox -->
   <div id="photoLightbox" class="fixed inset-0 bg-black/90 z-[1500] hidden flex flex-col items-center justify-center p-4">
     <button type="button" id="closeLightboxBtn" class="self-end mb-3 px-4 py-2 rounded-full bg-white/20 text-white text-[16px] font-bold">✕ 닫기</button>
@@ -1806,19 +1846,30 @@
 
     function createSafeTileLayer(isSatellite) {
       if (isSatellite) {
-        return L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        // High-res satellite imagery (up to zoom 19) + crisp place/road labels overlay!
+        const imagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
           attribution: 'Tiles &copy; Esri',
-          maxNativeZoom: 16,
-          maxZoom: 18
+          maxNativeZoom: 17,
+          maxZoom: 19
         });
+        const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+          maxNativeZoom: 11,
+          maxZoom: 19,
+          opacity: 0.9
+        });
+        return L.layerGroup([imagery, labels]);
       }
-      // Korea street tiles on Esri World_Street_Map are guaranteed up to zoom 11;
-      // setting maxNativeZoom: 11 prevents "Map data not yet available" grey tiles at higher zoom.
-      return L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      const topo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri',
         maxNativeZoom: 11,
-        maxZoom: 16
+        maxZoom: 19
       });
+      const roads = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+        maxNativeZoom: 11,
+        maxZoom: 19,
+        opacity: 0.72
+      });
+      return L.layerGroup([topo, roads]);
     }
 
     /* =========================================================================
@@ -3438,13 +3489,11 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
 
       if (!state.courseRouteMapVisible || state.course.length === 0) {
         wrap.classList.add('hidden');
-        if (styleBtn) styleBtn.classList.add('hidden');
         if (toggleBtn) toggleBtn.textContent = '🗺️ 이동경로 지도 한눈에 보기';
         return;
       }
 
       wrap.classList.remove('hidden');
-      if (styleBtn) styleBtn.classList.remove('hidden');
       if (toggleBtn) toggleBtn.textContent = '🗺️ 이동경로 지도 접기';
 
       if (typeof window.L === 'undefined') {
@@ -3452,7 +3501,7 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
         return;
       }
       if (!courseRouteMap) {
-        courseRouteMap = L.map('courseRouteMap', { zoomControl: true, minZoom: 5, maxZoom: 16 }).setView([36.55, 127.85], 7);
+        courseRouteMap = L.map('courseRouteMap', { zoomControl: true, minZoom: 5, maxZoom: 19 }).setView([36.55, 127.85], 7);
         courseRouteTileLayer = createSafeTileLayer(false).addTo(courseRouteMap);
         courseRouteLayer = L.layerGroup().addTo(courseRouteMap);
       }
@@ -3531,7 +3580,7 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
         legsHtml = `
           <div class="flex items-center justify-between pb-1">
             <span class="text-[14px] font-extrabold text-[#2B543B]">🚗 전체 이동경로 (${state.course.length}곳)</span>
-            <span class="text-[14px] font-extrabold text-[#A95738]">총 직선거리 약 ${totalKm.toFixed(1)}km</span>
+            <span class="text-[14px] font-extrabold text-[#A95738]">총 약 ${totalKm.toFixed(1)}km · 차량 약 ${Math.max(5, Math.round(totalKm * 2.1))}분</span>
           </div>
           ${startPrefixRow}
           ${rows.join('')}
@@ -3703,7 +3752,7 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
      * ========================================================================= */
     function initLeafletMap() {
       if (leafletMap || typeof window.L === 'undefined') return;
-      leafletMap = L.map('leafletMap', { zoomControl: true, minZoom: 5, maxZoom: 16 }).setView([36.55, 127.85], 7);
+      leafletMap = L.map('leafletMap', { zoomControl: true, minZoom: 5, maxZoom: 19 }).setView([36.55, 127.85], 7);
       leafletTileLayer = createSafeTileLayer(false).addTo(leafletMap);
       mapMarkersLayer = L.layerGroup().addTo(leafletMap);
 
@@ -4181,7 +4230,7 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
 
     function initArchiveMap() {
       if (archiveLeafletMap || typeof window.L === 'undefined') return;
-      archiveLeafletMap = L.map('archiveLeafletMap', { zoomControl: true, minZoom: 5, maxZoom: 16 }).setView([36.35, 127.85], 7);
+      archiveLeafletMap = L.map('archiveLeafletMap', { zoomControl: true, minZoom: 5, maxZoom: 19 }).setView([36.35, 127.85], 7);
       archiveTileLayer = createSafeTileLayer(false).addTo(archiveLeafletMap);
       archiveMarkersLayer = L.layerGroup().addTo(archiveLeafletMap);
     }
@@ -4807,6 +4856,149 @@ ${JSON.stringify(memoryContext)}
         showToast(`추천 장소 ${state.course.length}곳의 이동경로 지도를 펼쳤어요!`);
       });
 
+      // Fullscreen & Zoom controls for Step 3 Course Route Map
+      document.getElementById('courseRouteZoomInBtn').addEventListener('click', () => {
+        if (courseRouteMap) courseRouteMap.zoomIn();
+      });
+      document.getElementById('courseRouteZoomOutBtn').addEventListener('click', () => {
+        if (courseRouteMap) courseRouteMap.zoomOut();
+      });
+      document.getElementById('courseRouteFitBtn').addEventListener('click', () => {
+        renderCourseRouteMap();
+      });
+      document.getElementById('courseRouteExpandBtn').addEventListener('click', () => {
+        const card = document.getElementById('courseRouteMapCard');
+        const btn = document.getElementById('courseRouteExpandBtn');
+        const expanded = card.classList.toggle('map-expanded-overlay');
+        btn.textContent = expanded ? '✕ 지도 축소' : '🔍 크게 보기';
+        setTimeout(() => courseRouteMap && courseRouteMap.invalidateSize(), 80);
+      });
+
+      // Set Current Location as Route Start Point
+      document.getElementById('setStartGpsRouteBtn').addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          const fbCity = (document.getElementById('nearbyFallbackCity') && document.getElementById('nearbyFallbackCity').value) || '창원';
+          const base = CITY_COORDS[fbCity] || CITY_COORDS['창원'];
+          state.userLocation = { lat: base.lat, lng: base.lng, label: `${fbCity} 출발` };
+          state.courseRouteMapVisible = true;
+          renderCourseRouteMap();
+          showToast(`'${fbCity}'을(를) 출발 위치로 설정했어요!`);
+          return;
+        }
+        showToast('현재 위치를 출발지로 확인하고 있어요...');
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(5));
+            const lng = Number(pos.coords.longitude.toFixed(5));
+            const area = await resolveKoreanAreaName(lat, lng);
+            state.userLocation = { lat, lng, label: area || '현재 내 위치' };
+            state.courseRouteMapVisible = true;
+            renderCourseRouteMap();
+            showToast(`📍 '${state.userLocation.label}'에서 출발하는 전체 경로를 표시했어요!`);
+          },
+          () => {
+            const fbCity = (document.getElementById('nearbyFallbackCity') && document.getElementById('nearbyFallbackCity').value) || '창원';
+            const base = CITY_COORDS[fbCity] || CITY_COORDS['창원'];
+            state.userLocation = { lat: base.lat, lng: base.lng, label: `${fbCity} 출발` };
+            state.courseRouteMapVisible = true;
+            renderCourseRouteMap();
+            showToast(`GPS 권한이 없어 '${fbCity}' 출발 기준으로 경로를 표시했어요!`);
+          },
+          { enableHighAccuracy: false, timeout: 3500, maximumAge: 60000 }
+        );
+      });
+
+      // Waypoint (중간 경유지) Modal open & search
+      function populateWaypointPositions() {
+        const sel = document.getElementById('waypointInsertPos');
+        if (!sel) return;
+        const opts = [];
+        if (state.course.length === 0) {
+          opts.push(`<option value="0">1번 장소로 추가</option>`);
+        } else {
+          opts.push(`<option value="0">맨 앞 (1번 앞에 끼워넣기)</option>`);
+          for (let i = 0; i < state.course.length - 1; i++) {
+            opts.push(`<option value="${i + 1}">${i + 1}번(${escapeHtml(state.course[i].name)}) ↔ ${i + 2}번(${escapeHtml(state.course[i + 1].name)}) 사이</option>`);
+          }
+          opts.push(`<option value="${state.course.length}">맨 뒤 (${state.course.length + 1}번으로 추가)</option>`);
+        }
+        sel.innerHTML = opts.join('');
+        if (state.course.length >= 2) sel.value = '1';
+      }
+
+      document.getElementById('openWaypointModalBtn').addEventListener('click', () => {
+        populateWaypointPositions();
+        document.getElementById('waypointSearchInput').value = '';
+        document.getElementById('waypointResultsList').innerHTML = `<p class="text-[14px] text-[#8A7767] text-center py-4">중간에 들르고 싶은 장소(카페·주유소·휴게소·명소)를 검색해 보세요.</p>`;
+        document.getElementById('waypointModal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('waypointSearchInput').focus(), 80);
+      });
+
+      async function runWaypointSearch() {
+        const q = document.getElementById('waypointSearchInput').value.trim();
+        const listEl = document.getElementById('waypointResultsList');
+        if (!q) {
+          showToast('경유할 장소나 키워드를 입력해 주세요!');
+          return;
+        }
+        if (!hasKakaoKey()) {
+          showToast('먼저 카카오 REST API 키를 등록해 주세요!');
+          return;
+        }
+        listEl.innerHTML = `<p class="text-[14px] font-bold text-[#A95738] text-center py-4">카카오맵에서 실제 경유지를 찾고 있어요...</p>`;
+        try {
+          const opts = {};
+          if (state.course[0] && state.course[0].lat && state.course[0].lng) {
+            opts.x = state.course[0].lng;
+            opts.y = state.course[0].lat;
+            opts.radius = 20000;
+          } else if (state.userLocation) {
+            opts.x = state.userLocation.lng;
+            opts.y = state.userLocation.lat;
+            opts.radius = 20000;
+          }
+          let docs = await callKakaoLocalKeyword(q, 6, opts);
+          if (docs.length === 0) docs = await callKakaoLocalKeyword(q, 6, {});
+          if (docs.length === 0) {
+            listEl.innerHTML = `<p class="text-[14px] text-[#746355] text-center py-4">검색 결과가 없어요. 지역명을 함께 적어 다시 검색해 보세요.</p>`;
+            return;
+          }
+          const places = docs.map((d, idx) => mapKakaoDocToPlace(d, idx));
+          listEl.innerHTML = places.map((p, idx) => `
+            <div class="rounded-xl bg-white border border-[#E5D7C2] p-3 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[15px] font-extrabold text-[#3A2C22] truncate">${escapeHtml(p.name)}</p>
+                <p class="text-[12px] text-[#746355] truncate">${escapeHtml(p.address)}</p>
+              </div>
+              <button type="button" class="insert-waypoint-btn shrink-0 px-3 py-2 rounded-xl bg-[#A95738] text-white text-[13px] font-extrabold" data-wp-idx="${idx}">+ 끼워넣기</button>
+            </div>
+          `).join('');
+          listEl.querySelectorAll('.insert-waypoint-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const picked = places[Number(btn.getAttribute('data-wp-idx'))];
+              if (!picked) return;
+              const insertAt = Math.max(0, Math.min(state.course.length, Number(document.getElementById('waypointInsertPos').value) || 0));
+              state.course.splice(insertAt, 0, picked);
+              state.courseRouteMapVisible = true;
+              persistState();
+              renderCourseBuilder();
+              document.getElementById('waypointModal').classList.add('hidden');
+              showToast(`"${picked.name}"을(를) ${insertAt + 1}번 경유지로 추가했어요! 🚗`);
+            });
+          });
+        } catch (err) {
+          listEl.innerHTML = `<p class="text-[14px] text-[#B24A2E] text-center py-4">검색 오류: ${escapeHtml(err.message || '')}</p>`;
+        }
+      }
+
+      document.getElementById('waypointSearchBtn').addEventListener('click', runWaypointSearch);
+      document.getElementById('waypointSearchInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          runWaypointSearch();
+        }
+      });
+
       document.getElementById('toggleCourseRouteMapBtn').addEventListener('click', () => {
         state.courseRouteMapVisible = !state.courseRouteMapVisible;
         renderCourseRouteMap();
@@ -4816,7 +5008,7 @@ ${JSON.stringify(memoryContext)}
         courseRouteIsSatellite = !courseRouteIsSatellite;
         if (courseRouteTileLayer) courseRouteMap.removeLayer(courseRouteTileLayer);
         courseRouteTileLayer = createSafeTileLayer(courseRouteIsSatellite).addTo(courseRouteMap);
-        courseRouteMap.setMaxZoom(courseRouteIsSatellite ? 18 : 16);
+        courseRouteMap.setMaxZoom(19);
         document.getElementById('courseRouteStyleBtn').textContent = courseRouteIsSatellite ? '🗺️ 일반' : '🛰️ 위성';
       });
 
@@ -4873,7 +5065,7 @@ ${JSON.stringify(memoryContext)}
         tab2IsSatellite = !tab2IsSatellite;
         if (leafletTileLayer) leafletMap.removeLayer(leafletTileLayer);
         leafletTileLayer = createSafeTileLayer(tab2IsSatellite).addTo(leafletMap);
-        leafletMap.setMaxZoom(tab2IsSatellite ? 18 : 16);
+        leafletMap.setMaxZoom(19);
         document.getElementById('tab2MapStyleBtn').textContent = tab2IsSatellite ? '🗺️ 일반' : '🛰️ 위성';
       });
       document.getElementById('archiveMapStyleBtn').addEventListener('click', () => {
@@ -4881,7 +5073,7 @@ ${JSON.stringify(memoryContext)}
         archiveIsSatellite = !archiveIsSatellite;
         if (archiveTileLayer) archiveLeafletMap.removeLayer(archiveTileLayer);
         archiveTileLayer = createSafeTileLayer(archiveIsSatellite).addTo(archiveLeafletMap);
-        archiveLeafletMap.setMaxZoom(archiveIsSatellite ? 18 : 16);
+        archiveLeafletMap.setMaxZoom(19);
         document.getElementById('archiveMapStyleBtn').textContent = archiveIsSatellite ? '🗺️ 일반' : '🛰️ 위성';
       });
       document.getElementById('tab2MapExpandBtn').addEventListener('click', () => {
@@ -5575,6 +5767,13 @@ ${JSON.stringify(memoryContext)}
             const b2 = document.getElementById('tab2MapExpandBtn');
             if (b2) b2.textContent = '🔍 크게 보기';
             setTimeout(() => leafletMap && leafletMap.invalidateSize(), 60);
+          }
+          const tr = document.getElementById('courseRouteMapCard');
+          if (tr && tr.classList.contains('map-expanded-overlay')) {
+            tr.classList.remove('map-expanded-overlay');
+            const br = document.getElementById('courseRouteExpandBtn');
+            if (br) br.textContent = '🔍 크게 보기';
+            setTimeout(() => courseRouteMap && courseRouteMap.invalidateSize(), 60);
           }
           const t4 = document.getElementById('archiveMapCard');
           if (t4 && t4.classList.contains('map-expanded-overlay')) {
