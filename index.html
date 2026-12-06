@@ -1417,6 +1417,13 @@
           <p class="text-[#5C4B3E]"><strong>갤럭시 (크롬):</strong> 오른쪽 위 [점 3개 메뉴] → <strong>[홈 화면에 추가]</strong></p>
         </div>
 
+        <div class="diary-card p-4 space-y-2.5 text-[14px]">
+          <p class="font-extrabold text-[#3A2C22]">🛠️ 앱 작동 상태 자가 진단</p>
+          <p class="text-[#5C4B3E]">버튼이나 검색이 이상할 때 눌러보시면 현재 기기의 지도·저장소·AI 연결 상태를 바로 확인해 드려요.</p>
+          <button type="button" id="runAppDiagBtn" class="btn-soft w-full py-2.5 text-[14px]">🔍 지금 앱 상태 진단하기</button>
+          <div id="appDiagResultBox" class="hidden rounded-xl bg-[#FAF4EA] border border-[#E3D6C0] p-3 text-[13px] space-y-1"></div>
+        </div>
+
         <div class="rounded-2xl bg-[#F4EDE1] border border-[#E3D6C0] p-4 text-[14px] text-[#5C4B3E] space-y-1">
           <p class="font-extrabold text-[#3A2C22]">☁️ 추후 클라우드 실시간 동기화 확장</p>
           <p>나중에 Firebase나 Supabase를 연결할 때는 코드 맨 위 <code>APP_CONFIG</code> 영역에 프로젝트 주소와 키만 넣으면 바로 연동되도록 분리해 두었습니다.</p>
@@ -2094,14 +2101,30 @@
         }
       }
 
-      if (parsed) {
-        if (Array.isArray(parsed.memories)) state.memories = parsed.memories.filter((m) => m && !SAMPLE_MEMORY_IDS.includes(m.id));
-        if (Array.isArray(parsed.customPlaces)) state.customPlaces = parsed.customPlaces;
+      if (parsed && typeof parsed === 'object') {
+        if (Array.isArray(parsed.memories)) {
+          state.memories = parsed.memories
+            .filter((m) => m && typeof m === 'object' && !SAMPLE_MEMORY_IDS.includes(m.id) && (m.placeName || m.title))
+            .map((m) => ({
+              ...m,
+              placeName: String(m.placeName || m.title || '기록된 장소'),
+              title: String(m.title || m.placeName || '추억 기록'),
+              date: String(m.date || getTodayStr()),
+              photos: Array.isArray(m.photos) ? m.photos : []
+            }));
+        }
+        if (Array.isArray(parsed.customPlaces)) {
+          state.customPlaces = parsed.customPlaces.filter((p) => p && typeof p === 'object' && p.name);
+        }
         if (Array.isArray(parsed.course)) {
           const isOldDefaultCourse = parsed.course.length === 2 && parsed.course[0]?.id === 'p-chungchosoo' && parsed.course[1]?.id === 'p-chilsung';
-          state.course = isOldDefaultCourse ? [] : parsed.course;
+          state.course = isOldDefaultCourse ? [] : parsed.course.filter((p) => p && typeof p === 'object' && p.name);
         }
-        if (Array.isArray(parsed.savedCourses)) state.savedCourses = parsed.savedCourses;
+        if (Array.isArray(parsed.savedCourses)) {
+          state.savedCourses = parsed.savedCourses
+            .filter((c) => c && typeof c === 'object')
+            .map((c) => ({ ...c, places: Array.isArray(c.places) ? c.places.filter((p) => p && p.name) : [] }));
+        }
         if (typeof parsed.geminiApiKey === 'string') state.geminiApiKey = parsed.geminiApiKey;
         if (typeof parsed.fontScale === 'number') state.fontScale = parsed.fontScale;
         if (Array.isArray(parsed.recentSearches)) state.recentSearches = parsed.recentSearches;
@@ -2258,7 +2281,8 @@
     function getAllMapPlaces() {
       const map = new Map();
       state.memories.forEach((m) => {
-        const key = m.placeName.trim();
+        const key = String(m?.placeName || '').trim();
+        if (!key) return;
         map.set(key, {
           key,
           name: m.placeName,
@@ -2276,11 +2300,12 @@
         });
       });
       state.customPlaces.forEach((p) => {
-        const key = p.name.trim();
+        const key = String(p?.name || '').trim();
+        if (!key) return;
         if (!map.has(key)) {
           map.set(key, {
             key,
-            name: p.name,
+            name: key,
             category: p.category || '맛집',
             region: p.region || '',
             address: p.address || '',
@@ -2294,11 +2319,12 @@
         }
       });
       state.course.forEach((p) => {
-        const key = p.name.trim();
+        const key = String(p?.name || '').trim();
+        if (!key) return;
         if (!map.has(key)) {
           map.set(key, {
             key,
-            name: p.name,
+            name: key,
             category: p.category || '맛집',
             region: p.region || '',
             address: p.address || '',
@@ -2360,13 +2386,13 @@
       const key = cleanApiKey(state.geminiApiKey);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(key)}`;
       const body = { contents: [{ role: 'user', parts }] };
-      if (/gemini-2\.5-flash/i.test(modelName)) {
+      if (modelName === 'gemini-2.5-flash') {
         body.generationConfig = { thinkingConfig: { thinkingBudget: 0 } };
       }
       if (useGoogleSearch) body.tools = [{ google_search: {} }];
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs || (useGoogleSearch ? 12000 : 10000));
+      const timer = setTimeout(() => controller.abort(), timeoutMs || (useGoogleSearch ? 20000 : 15000));
       try {
         const res = await fetch(url, {
           method: 'POST',
@@ -5775,6 +5801,26 @@ ${JSON.stringify(memoryContext)}
       });
 
 
+      // App Self-Diagnostics button
+      const diagBtn = document.getElementById('runAppDiagBtn');
+      if (diagBtn) {
+        diagBtn.addEventListener('click', () => {
+          const box = document.getElementById('appDiagResultBox');
+          box.classList.remove('hidden');
+          const hasLeaflet = typeof window.L !== 'undefined';
+          const hasKey = Boolean(state.geminiApiKey && state.geminiApiKey.trim().length > 10);
+          const hasIdb = Boolean(window.indexedDB);
+          const errs = window.__appLastErrors || [];
+          box.innerHTML = `
+            <p><strong>• 지도 엔진(Leaflet):</strong> ${hasLeaflet ? '✅ 정상 로드됨' : '❌ 로딩 안 됨 (인터넷 확인 필요)'}</p>
+            <p><strong>• 영구 저장소(IndexedDB):</strong> ${hasIdb ? '✅ 사용 가능' : '⚠️ 기본 저장소 사용'}</p>
+            <p><strong>• 제미나이 API 키:</strong> ${hasKey ? '✅ 등록됨' : 'ℹ️ 미등록 (기본 모드로 작동)'}</p>
+            <p><strong>• 저장된 추억 / 코스:</strong> 추억 ${state.memories.length}건 · 코스 ${state.course.length}곳</p>
+            <p><strong>• 감지된 오류:</strong> ${errs.length === 0 ? '✅ 없음 (정상)' : '⚠️ ' + escapeHtml(errs.slice(-2).join(' / '))}</p>
+          `;
+        });
+      }
+
       // Fallback city dropdown immediate update
       const fbCitySel = document.getElementById('nearbyFallbackCity');
       if (fbCitySel) {
@@ -5826,6 +5872,15 @@ ${JSON.stringify(memoryContext)}
     /* =========================================================================
      * [초기 실행]
      * ========================================================================= */
+    window.__appLastErrors = [];
+    window.addEventListener('error', (e) => {
+      if (e && e.message) window.__appLastErrors.push(e.message);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      const msg = e && e.reason ? (e.reason.message || String(e.reason)) : '비동기 오류';
+      window.__appLastErrors.push(msg);
+    });
+
     async function initApp() {
       const today = getTodayStr();
       const cDateEl = document.getElementById('courseDateInput');
