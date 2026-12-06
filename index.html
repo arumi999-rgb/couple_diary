@@ -1741,6 +1741,7 @@
       capsuleIdx: 0,
       courseRouteMapVisible: false,
       userLocation: null,
+      groundingBlockedInSession: false,
       theme: 'latte',
       searchViewMode: 'card',
       searchCategoryFilter: 'food',
@@ -2309,11 +2310,18 @@
     async function callGeminiApiWithGrounding(parts) {
       let data = null;
       let usedSearch = false;
-      try {
-        data = await callGeminiWithFallback(parts, true);
-        usedSearch = true;
-      } catch (errSearch) {
-        // Automatic fast fallback when Google Search grounding is restricted/timed out on free tier
+      if (!state.groundingBlockedInSession) {
+        try {
+          data = await callGeminiWithFallback(parts, true);
+          usedSearch = true;
+        } catch (errSearch) {
+          if (errSearch && (errSearch.status === 429 || errSearch.status === 400 || errSearch.status === 403)) {
+            state.groundingBlockedInSession = true;
+          }
+          data = await callGeminiWithFallback(parts, false);
+          usedSearch = false;
+        }
+      } else {
         data = await callGeminiWithFallback(parts, false);
         usedSearch = false;
       }
@@ -2491,11 +2499,17 @@ ${countInstruction}${gpsClause}${excludeClause}
   }
 ]`;
         let parsed = null;
-        try {
-          const raw = await callGeminiApi([{ text: prompt }], true);
-          parsed = extractJsonBlock(raw, true);
-        } catch (err1) {
-          // Retry once without google_search tool in case free-tier grounding is restricted
+        if (!state.groundingBlockedInSession) {
+          try {
+            const raw = await callGeminiApi([{ text: prompt }], true);
+            parsed = extractJsonBlock(raw, true);
+          } catch (err1) {
+            if (err1 && (err1.status === 429 || err1.status === 400 || err1.status === 403)) {
+              state.groundingBlockedInSession = true;
+            }
+          }
+        }
+        if (!Array.isArray(parsed) || parsed.length === 0) {
           try {
             const raw2 = await callGeminiApi([{ text: prompt }], false);
             parsed = extractJsonBlock(raw2, true);
@@ -3017,70 +3031,6 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
       `;
     }
 
-    async function fetchLiveReviewsForPlace(placeId) {
-      const place = state.searchResults.find((p) => p.id === placeId);
-      if (!place) return;
-      const box = document.querySelector(`.live-reviews-box[data-rev-id="${placeId}"]`);
-      if (!box) return;
-
-      const hasKey = Boolean(state.geminiApiKey && state.geminiApiKey.trim().length > 10);
-      if (!hasKey) {
-        const naverRev = `https://search.naver.com/search.naver?query=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 후기 리뷰')}`;
-        const kakaoRev = `https://map.kakao.com/link/search/${encodeURIComponent((place.region || '') + ' ' + place.name)}`;
-        box.innerHTML = `
-          <div class="rounded-xl bg-white border border-[#E5D7C2] p-3 text-[13px] text-[#5C4B3E] space-y-2">
-            <p class="font-bold text-[#3A2C22]">💡 API 키 없이도 아래 버튼으로 실제 방문객 최신 리뷰를 바로 보실 수 있어요!</p>
-            <div class="flex gap-2">
-              <a href="${naverRev}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-2 rounded-lg bg-[#EAF6EC] text-[#1F7A38] border border-[#C6E5CC] font-extrabold">🟢 네이버 리뷰 열기 ↗</a>
-              <a href="${kakaoRev}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-2 rounded-lg bg-[#FFF6D6] text-[#6B4E00] border border-[#F0DC94] font-extrabold">🟡 카카오맵 리뷰 ↗</a>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      box.innerHTML = `<p class="text-[14px] font-bold text-[#A95738] py-1">🔍 ${getTodayStr()} 기준 실제 웹 방문객 리뷰를 검색하고 있어요...</p>`;
-      const todayStr = getTodayStr();
-      const prompt = `오늘 날짜는 ${todayStr}입니다.
-반드시 Google Search로 실제 검색된 "${place.region || ''} ${place.name}"의 최근 방문객 후기만 요약하세요. 검색되지 않은 후기는 절대 지어내지 말고, 확인된 실제 리뷰만 순수 JSON으로 답하세요:
-{
-  "ratingSummary": "검색된 실제 후기 한 줄 요약",
-  "reviews": [
-    {"period": "확인된 시기", "tone": "추천 또는 참고", "text": "실제 검색된 후기 요약 1문장"}
-  ]
-}`;
-      try {
-        // Strictly require Google Search grounding so reviews are NEVER fabricated from memory
-        const data = await callGeminiWithFallback([{ text: prompt }], true);
-        const cand = data?.candidates?.[0];
-        const text = cand?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-        const chunks = cand?.groundingMetadata?.groundingChunks || [];
-        const sources = chunks.map((c) => c.web).filter((w) => w && w.uri).slice(0, 3).map((w) => ({ title: w.title || '검색 출처', url: w.uri }));
-        const parsed = extractJsonBlock(text, false);
-
-        if (parsed && Array.isArray(parsed.reviews) && parsed.reviews.length > 0) {
-          place.recentReviews = parsed.reviews.slice(0, 4);
-          place.ratingSummary = parsed.ratingSummary || '';
-          place.reviewSources = sources;
-          place.reviewFetchedDate = todayStr;
-          renderSearchResults();
-          showToast(`실시간 구글 검색 기반 최신 리뷰 ${place.recentReviews.length}건을 불러왔어요!`);
-          return;
-        }
-        throw new Error('검색 결과에서 확인된 리뷰가 없습니다');
-      } catch (err) {
-        const rawMsg = (err && err.message) ? err.message : '알 수 없는 오류';
-        const friendly = explainGeminiError(rawMsg);
-        box.innerHTML = `
-          <div class="rounded-xl bg-white border border-[#E5D7C2] p-3 text-[13px] text-[#5C4B3E] space-y-1">
-            <p class="font-bold text-[#B24A2E]">⚠️ 실시간 웹 리뷰를 불러오지 못했어요: ${escapeHtml(friendly)}</p>
-            <p class="text-[12px] text-[#8A7767]">상세 사유: ${escapeHtml(rawMsg)}</p>
-            <p class="pt-0.5">아래 <strong>🟢 네이버 최신 리뷰</strong> · <strong>🔵 구글 최신 리뷰</strong>에서 100% 실제 후기를 바로 보실 수 있어요.</p>
-          </div>
-        `;
-      }
-    }
-
     function renderSearchResults() {
       const listEl = document.getElementById('searchResultsList');
       document.getElementById('searchResultTitle').textContent = state.searchQuery
@@ -3278,44 +3228,14 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
 
             <p class="text-[15px] text-[#5C4B3E] leading-relaxed">${escapeHtml(place.summary)}</p>
 
-            <!-- 실시간 최신 방문객 리뷰 섹션 -->
+            <!-- 실제 방문객 최신 리뷰 & 포토 리뷰 바로보기 -->
             <div class="rounded-2xl bg-[#FAF4EB] border border-[#E5D7C2] p-3.5 space-y-2.5">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <span class="text-[14px] font-extrabold text-[#3A2C22]">💬 실시간 최신 리뷰 ${place.reviewFetchedDate ? `<span class="text-[12px] text-[#4B6E57]">(${escapeHtml(place.reviewFetchedDate)})</span>` : ''}</span>
-                <button type="button" class="fetch-live-reviews-btn px-2.5 py-1 rounded-xl bg-white border border-[#D8C5A3] text-[#A95738] text-[12px] font-extrabold" data-rev-id="${escapeHtml(place.id)}">
-                  🔍 최신 리뷰 불러오기
-                </button>
-              </div>
-              <div class="live-reviews-box space-y-2" data-rev-id="${escapeHtml(place.id)}">
-                ${place.ratingSummary ? `<p class="text-[13px] font-extrabold text-[#4B6E57]">✨ ${escapeHtml(place.ratingSummary)}</p>` : ''}
-                ${(Array.isArray(place.recentReviews) && place.recentReviews.length > 0) ? place.recentReviews.map((rv) => `
-                  <div class="rounded-xl bg-white border border-[#EDE2D0] px-3 py-2 text-[14px] space-y-0.5">
-                    <div class="flex items-center gap-1.5 text-[12px] font-extrabold">
-                      <span class="${rv.tone === '참고' ? 'text-[#8A5A2B]' : 'text-[#4B6E57]'}">${rv.tone === '참고' ? '💡 참고' : '👍 추천'}</span>
-                      <span class="text-[#8A7767]">· ${escapeHtml(rv.period || '최근 방문')}</span>
-                    </div>
-                    <p class="text-[#4C3A2D] leading-snug">${escapeHtml(rv.text)}</p>
-                  </div>
-                `).join('') : `<p class="text-[13px] text-[#746355]">위 <strong>[🔍 최신 리뷰 불러오기]</strong>를 누르면 오늘 기준 방문객 후기를 실시간으로 요약해 드려요.</p>`}
-                ${(Array.isArray(place.reviewSources) && place.reviewSources.length > 0) ? `
-                  <div class="pt-1 space-y-0.5">
-                    ${place.reviewSources.map((src) => `<a href="${escapeHtml(src.url)}" target="_blank" rel="noopener noreferrer" class="block text-[12px] text-[#4B6E57] underline truncate">🔗 ${escapeHtml(src.title)}</a>`).join('')}
-                  </div>
-                ` : ''}
-              </div>
-              <div class="flex items-center gap-2 pt-0.5">
-                <a href="https://search.naver.com/search.naver?query=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 후기 리뷰')}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 rounded-lg bg-[#EAF6EC] text-[#1F7A38] border border-[#C6E5CC] text-[12px] font-extrabold">🟢 네이버 최신 리뷰↗</a>
-                <a href="https://www.google.com/search?q=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 리뷰 후기')}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center py-1.5 rounded-lg bg-[#EEF4FC] text-[#1D4ED8] border border-[#C7DCF7] text-[12px] font-extrabold">🔵 구글 최신 리뷰↗</a>
-              </div>
-
-              <!-- 실제 이용자들 포토 리뷰 바로보기 -->
-              <div class="pt-2 border-t border-[#E5D7C2] space-y-1.5">
-                <p class="text-[13px] font-extrabold text-[#3A2C22]">📸 실제 이용자들 포토 리뷰 모아보기</p>
-                <div class="grid grid-cols-3 gap-1.5">
-                  <a href="https://search.naver.com/search.naver?where=view&query=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 포토리뷰 내돈내산')}" target="_blank" rel="noopener noreferrer" class="text-center py-2 px-1 rounded-xl bg-[#EAF6EC] text-[#1F7A38] border border-[#C6E5CC] text-[12px] font-extrabold">🟢 네이버 포토리뷰</a>
-                  <a href="https://map.kakao.com/link/search/${encodeURIComponent((place.region || '') + ' ' + place.name)}" target="_blank" rel="noopener noreferrer" class="text-center py-2 px-1 rounded-xl bg-[#FFF6D6] text-[#6B4E00] border border-[#F0DC94] text-[12px] font-extrabold">🟡 카카오 포토리뷰</a>
-                  <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 방문 후기 사진')}" target="_blank" rel="noopener noreferrer" class="text-center py-2 px-1 rounded-xl bg-[#EEF4FC] text-[#1D4ED8] border border-[#C7DCF7] text-[12px] font-extrabold">🔵 구글 포토리뷰</a>
-                </div>
+              <p class="text-[14px] font-extrabold text-[#3A2C22]">💬 실제 방문객 최신 리뷰 · 포토리뷰</p>
+              <div class="grid grid-cols-2 gap-2">
+                <a href="https://search.naver.com/search.naver?query=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 후기 리뷰')}" target="_blank" rel="noopener noreferrer" class="text-center py-2.5 px-2 rounded-xl bg-[#EAF6EC] text-[#1F7A38] border border-[#C6E5CC] text-[13px] font-extrabold">🟢 네이버 최신 리뷰 ↗</a>
+                <a href="https://search.naver.com/search.naver?where=view&query=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 포토리뷰 내돈내산')}" target="_blank" rel="noopener noreferrer" class="text-center py-2.5 px-2 rounded-xl bg-[#EAF6EC] text-[#1F7A38] border border-[#C6E5CC] text-[13px] font-extrabold">📸 네이버 포토리뷰 ↗</a>
+                <a href="https://map.kakao.com/link/search/${encodeURIComponent((place.region || '') + ' ' + place.name)}" target="_blank" rel="noopener noreferrer" class="text-center py-2.5 px-2 rounded-xl bg-[#FFF6D6] text-[#6B4E00] border border-[#F0DC94] text-[13px] font-extrabold">🟡 카카오 포토리뷰 ↗</a>
+                <a href="https://www.google.com/search?q=${encodeURIComponent((place.region || '') + ' ' + place.name + ' 리뷰 후기')}" target="_blank" rel="noopener noreferrer" class="text-center py-2.5 px-2 rounded-xl bg-[#EEF4FC] text-[#1D4ED8] border border-[#C7DCF7] text-[13px] font-extrabold">🔵 구글 최신 리뷰 ↗</a>
               </div>
             </div>
 
@@ -3368,12 +3288,6 @@ Google Search를 사용해 아래 대한민국 매장의 ${todayStr} 기준 실�
       }
 
 
-
-      listEl.querySelectorAll('.fetch-live-reviews-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          fetchLiveReviewsForPlace(btn.getAttribute('data-rev-id'));
-        });
-      });
 
       listEl.querySelectorAll('.open-menuboard-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
