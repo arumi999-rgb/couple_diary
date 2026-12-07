@@ -746,7 +746,7 @@
             id="searchInput"
             type="text"
             class="w-full rounded-2xl border-2 border-[#DFD2BC] bg-white px-4 py-3.5 text-[18px] text-[#3A2C22] placeholder-[#A29385] focus:outline-none focus:border-[#C46347]"
-            placeholder="가고 싶은 지역·가게·음식을 자유롭게 입력해 보세요!"
+            placeholder="예: 함안 조용한 한식 맛집 추천해줘, 여수 바다 보이는 카페랑 갈만한 곳"
             value=""
           />
 
@@ -2680,11 +2680,239 @@
       );
     }
 
+    /* =========================================================================
+     * [자연어 한국어 문장 -> 카카오맵 실제 검색 키워드 변환 엔진]
+     * - 제미나이 키가 있으면 빠른 AI 의도 분석 + 로컬 규칙 엔진 결합
+     * - 제미나이 키가 없어도 로컬 한국어 자연어 분석기로 100% 즉시 작동
+     * - 장소 생성은 절대 AI가 하지 않고 100% 카카오맵 실제 등록 매장만 조회
+     * ========================================================================= */
+    const KR_KNOWN_REGIONS = [
+      '황리단길', '한옥마을', '해운대', '광안리', '남포동', '송정해수욕장', '기장', '서면', '영도',
+      '성수동', '성수', '홍대', '연남동', '익선동', '북촌', '서촌', '인사동', '명동', '이태원', '강남', '잠실', '여의도', '종로', '을지로', '망원동', '압구정', '청담',
+      '서귀포', '애월', '함덕', '성산', '중문', '협재', '우도', '한림', '표선', '구좌', '제주',
+      '송도', '강화도', '강화', '을왕리', '월미도', '인천',
+      '함안', '창원', '마산', '진해', '진주', '통영', '거제', '남해', '김해', '양산', '밀양', '사천', '거창', '합천', '산청', '하동', '의령', '창녕', '고성', '경남',
+      '부산', '울산', '대구', '포항', '경주', '안동', '영덕', '울진', '문경', '영주', '구미', '김천', '상주', '청도', '영천', '경산', '경북',
+      '서울', '수원', '용인', '성남', '분당', '판교', '고양', '일산', '파주', '가평', '양평', '포천', '남양주', '여주', '이천', '화성', '평택', '안산', '대부도', '시흥', '광명', '의정부', '경기',
+      '속초', '강릉', '양양', '춘천', '평창', '원주', '동해', '삼척', '정선', '홍천', '인제', '태백', '영월', '화천', '횡성', '철원', '강원',
+      '대전', '세종', '천안', '아산', '공주', '부여', '태안', '안면도', '보령', '대천', '서산', '당진', '예산', '홍성', '논산', '금산', '충남',
+      '청주', '충주', '단양', '제천', '보은', '옥천', '영동', '괴산', '충북',
+      '전주', '군산', '익산', '남원', '부안', '변산', '고창', '정읍', '완주', '무주', '진안', '순창', '임실', '전북',
+      '여수', '순천', '담양', '목포', '광주', '보성', '광양', '완도', '구례', '곡성', '신안', '해남', '강진', '장흥', '나주', '화순', '영광', '전남'
+    ];
+
+    const KR_FOOD_KEYWORDS = [
+      '오션뷰 카페', '한옥카페', '대형카페', '루프탑 카페', '브런치 카페', '디저트 카페', '전통찻집',
+      '한정식', '간장게장', '생선구이', '조개구이', '돼지갈비', '소갈비', '삼겹살', '불고기', '닭갈비', '삼계탕', '감자탕', '설렁탕', '추어탕', '해장국', '순두부', '비빔밥', '칼국수', '막국수', '콩국수', '아구찜', '샤브샤브', '떡볶이', '돈까스', '짜장면', '스테이크', '파스타', '브런치', '베이커리',
+      '한식', '중식', '일식', '양식', '분식', '백반', '국밥', '국수', '냉면', '갈비', '소고기', '한우', '고기집', '고기', '횟집', '물회', '대게', '해물', '해산물', '초밥', '스시', '라멘', '우동', '중국집', '짬뽕', '피자', '김밥', '백숙', '치킨', '장어', '두부', '쌈밥', '곰탕', '전골', '보쌈', '족발', '막창', '곱창', '오리', '게장', '복국', '낙지', '쭈꾸미', '포차', '술집', '막걸리', '빵집', '디저트', '케이크', '빙수', '찻집', '카페', '커피', '회'
+    ];
+
+    const KR_SPOT_KEYWORDS = [
+      '해수욕장', '전통시장', '한옥마을', '케이블카', '테마파크', '수목원', '식물원', '전망대', '박물관', '미술관', '전시관', '둘레길', '트레킹', '유적지', '저수지', '드라이브',
+      '관광지', '명소', '공원', '정원', '호수', '바다', '해변', '산책', '사찰', '온천', '스파', '야경', '시장', '폭포', '계곡', '체험', '절', '숲'
+    ];
+
+    const KR_NL_STOPWORDS = new Set([
+      '추천해줘', '추천해주세요', '추천좀', '추천', '알려줘', '알려주세요', '찾아줘', '찾아주세요', '보여줘', '검색해줘',
+      '가고싶어', '가고싶은', '가고', '싶어', '싶은', '먹고싶어', '먹고싶은', '먹고', '먹을만한', '먹을', '갈만한', '가볼만한', '볼만한', '할만한',
+      '좋은', '좋고', '맛있는', '맛있고', '유명한', '유명하고', '조용한', '조용하고', '한적한', '한적하고', '분위기', '예쁜', '이쁜', '깔끔한', '깔끔하고',
+      '주차', '편한', '편하고', '넓은', '넓고', '친절한', '가성비', '저렴한', '싼', '현지인', '로컬', '뷰', '뷰좋은', '보이는', '잘보이는', '경치',
+      '가족', '가족끼리', '부부끼리', '커플끼리', '친구끼리', '둘이끼리', '부모님', '모시고', '어르신', '아이', '아이랑', '아이와', '부부', '커플', '둘이', '둘이서', '연인', '친구', '혼자', '혼밥',
+      '오늘', '내일', '주말', '이번', '이번주', '요즘', '지금', '현재', '점심', '저녁', '아침', '식사', '밥', '한끼', '데이트', '나들이', '여행', '코스',
+      '비오는날', '비오는', '비', '오는', '날', '맑은', '더운', '추운', '겨울', '봄', '여름', '가을', '근처', '주변', '인근', '부근', '쪽', '여기', '어디', '어디가', '어디로', '어디야', '어디서', '뭐', '좀', '해줘', '곳', '데', '중', '에서', '으로', '이랑', '하고', '그리고', '또는'
+    ]);
+
+    function stripKoreanParticles(token) {
+      return String(token || '')
+        .replace(/[?!.,~'"()\[\]]+/g, '')
+        .replace(/(에서부터|에서|에게|으로|까지|부터|이랑|하고|이나|처럼|보다|근처|주변|인근|끼리|쪽|은|는|이|가|을|를|에|의|로|와|과|랑|도|만)$/, '')
+        .trim();
+    }
+
+    function looksLikeNaturalLanguage(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return false;
+      const words = s.split(/\s+/).filter(Boolean);
+      if (words.length >= 3) return true;
+      if (/(에서|으로|이랑|하고|추천|알려|찾아|보여|싶어|싶은|만한|좋은|맛있는|유명한|조용한|보이는|모시고|끼리|어디|뭐|해줘|비오는|주말|데이트|드라이브)/.test(s)) {
+        return true;
+      }
+      return false;
+    }
+
+    function parseNaturalKoreanQuery(rawQuery, vibeText) {
+      const raw = String(rawQuery || '').trim();
+      const normalized = raw.replace(/[?!.,~]+/g, ' ').replace(/\s+/g, ' ').trim();
+      const tokens = normalized.split(' ').filter(Boolean);
+
+      // 1. Detect region(s) (combine city + sub-area like '전주 한옥마을', '경주 황리단길')
+      const matchedRegions = [];
+      for (const r of KR_KNOWN_REGIONS) {
+        if (normalized.includes(r) && !matchedRegions.some((m) => m.includes(r) || r.includes(m))) {
+          matchedRegions.push(r);
+          if (matchedRegions.length >= 2) break;
+        }
+      }
+      let region = '';
+      if (matchedRegions.length >= 2) {
+        // Put the one that appears earlier in the user sentence first
+        matchedRegions.sort((a, b) => normalized.indexOf(a) - normalized.indexOf(b));
+        region = matchedRegions.join(' ');
+      } else if (matchedRegions.length === 1) {
+        region = matchedRegions[0];
+      }
+      if (!region) {
+        for (const tok of tokens) {
+          const clean = stripKoreanParticles(tok);
+          if (clean.length >= 2 && /(시|군|구|읍|면|동|역|마을|섬)$/.test(clean) && !KR_NL_STOPWORDS.has(clean)) {
+            region = clean.replace(/(시|군|구)$/, '') || clean;
+            break;
+          }
+        }
+      }
+
+      // 2. Detect specific food / cafe / spot keywords
+      const foundFoods = [];
+      for (const fk of KR_FOOD_KEYWORDS) {
+        if (normalized.includes(fk) && !foundFoods.some((x) => x.includes(fk))) {
+          foundFoods.push(fk);
+        }
+      }
+      const foundSpots = [];
+      for (const sk of KR_SPOT_KEYWORDS) {
+        if (normalized.includes(sk) && !foundSpots.some((x) => x.includes(sk))) {
+          foundSpots.push(sk);
+        }
+      }
+
+      // 3. Detect broad intents
+      const wantsCafe = /(카페|커피|디저트|빵집|베이커리|브런치|찻집|차\s*한잔)/.test(normalized);
+      const wantsFood = /(맛집|식당|밥|점심|저녁|아침|식사|먹거리|먹을|먹고|한끼|노포|회|고기|국밥|한식|중식|일식|양식|분식)/.test(normalized) || foundFoods.some((f) => !/(카페|커피|디저트|빵집|베이커리|브런치|찻집)/.test(f));
+      const wantsSpot = /(관광|여행|나들이|산책|드라이브|볼거리|갈만한|가볼만한|명소|코스|데이트|구경|경치|바다|해변|공원|호수|사찰|박물관|야경|체험)/.test(normalized) || foundSpots.length > 0;
+      const isNearbyHint = /(현위치|내\s*주변|여기\s*주변|여기\s*근처|근처|주변)/.test(normalized) && !region;
+
+      // 4. Extract any remaining meaningful nouns (e.g. specific store names or regional dishes)
+      const extraNouns = [];
+      for (const tok of tokens) {
+        const clean = stripKoreanParticles(tok);
+        if (!clean || clean.length < 2) continue;
+        if (region && region.split(' ').some((rp) => clean === rp || clean.startsWith(rp))) continue;
+        if (KR_NL_STOPWORDS.has(clean) || KR_NL_STOPWORDS.has(tok)) continue;
+        if (foundFoods.includes(clean) || foundSpots.includes(clean)) continue;
+        if (/^(맛집|식당|카페|관광지|여행지)$/.test(clean)) continue;
+        extraNouns.push(clean);
+      }
+
+      const queries = [];
+      const addQ = (q) => {
+        const t = String(q || '').replace(/\s+/g, ' ').trim();
+        if (t && !queries.includes(t)) queries.push(t);
+      };
+
+      const prefix = region ? `${region} ` : '';
+      const hasOceanHint = /(바다|오션뷰|해변)/.test(normalized);
+      const hasViewHint = /(뷰|경치|전망|조용|한적|분위기)/.test(normalized) || /뷰|조용/.test(vibeText || '');
+      const hasNopoHint = /(노포|현지인|전통|오래된)/.test(normalized) || /노포/.test(vibeText || '');
+
+      // Specific food keywords first
+      foundFoods.slice(0, 2).forEach((fk) => {
+        if (fk === '카페' && hasOceanHint) addQ(`${prefix}오션뷰 카페`);
+        else if (fk === '카페' && hasViewHint) addQ(`${prefix}뷰 카페`);
+        else addQ(`${prefix}${fk}`);
+      });
+
+      // Specific spot keywords
+      foundSpots.slice(0, 2).forEach((sk) => {
+        if (region && region.includes(sk)) return;
+        if (sk === '바다' && /바다\s*보이는\s*(카페|식당|맛집)/.test(normalized)) return;
+        if (sk === '드라이브') addQ(`${prefix}드라이브 코스`);
+        else if (sk === '산책') addQ(`${prefix}산책 공원`);
+        else addQ(`${prefix}${sk}`);
+      });
+
+      // Extra nouns (e.g., 특정 가게명, 특산물 등)
+      if (extraNouns.length > 0 && foundFoods.length === 0 && foundSpots.length === 0) {
+        addQ(`${prefix}${extraNouns.slice(0, 2).join(' ')}`);
+      }
+
+      // Broad intent queries
+      if (wantsFood && foundFoods.length === 0) {
+        if (hasNopoHint) addQ(`${prefix}노포 맛집`);
+        addQ(`${prefix}맛집`);
+      }
+      if (wantsCafe && !foundFoods.some((f) => f.includes('카페'))) {
+        if (hasOceanHint) addQ(`${prefix}오션뷰 카페`);
+        else addQ(`${prefix}카페`);
+      }
+      if (wantsSpot && foundSpots.length === 0) {
+        addQ(`${prefix}관광지`);
+      }
+
+      // Fallback if region was found but no specific intent
+      if (queries.length === 0 && region) {
+        addQ(`${region} 맛집`);
+        addQ(`${region} 관광지`);
+      }
+
+      // Final fallback to cleaned tokens or raw query
+      if (queries.length === 0) {
+        addQ(extraNouns.slice(0, 3).join(' ') || normalized);
+      }
+
+      // Safety fallback query if specific queries yield 0
+      if (region) {
+        if (wantsFood) addQ(`${region} 맛집`);
+        if (wantsCafe) addQ(`${region} 카페`);
+        if (wantsSpot) addQ(`${region} 관광지`);
+      }
+
+      const multiIntent = [wantsFood, wantsCafe, wantsSpot].filter(Boolean).length >= 2;
+      return {
+        region,
+        wantsFood,
+        wantsCafe,
+        wantsSpot,
+        multiIntent,
+        isNearbyHint,
+        isNatural: looksLikeNaturalLanguage(raw),
+        queries: queries.slice(0, 4)
+      };
+    }
+
+    async function extractKakaoKeywordsWithGemini(rawQuery, vibeText) {
+      if (!hasGeminiKey()) return [];
+      const prompt = [
+        '사용자의 한국어 자연어 질문을 카카오맵 키워드 검색 API에 가장 잘 검색되는 짧은 한국어 검색어 1~3개로 변환하세요.',
+        '규칙:',
+        '1) 각 검색어는 2~3단어 이내(예: "함안 국밥", "여수 오션뷰 카페", "경주 황리단길 맛집", "통영 관광지").',
+        '2) "추천해줘", "조용하고", "맛있는", "부모님 모시고", "주차 편한", "갈만한 곳" 같은 서술어/형용사는 반드시 제거하세요.',
+        '3) 식당/카페와 볼거리/관광을 같이 물으면 각각 별도 검색어로 나누세요.',
+        '4) 설명 없이 JSON 문자열 배열만 출력하세요. 예: ["함안 한식", "함안 카페"]',
+        `사용자 질문: ${rawQuery}`,
+        vibeText ? `추가 선호 분위기: ${vibeText}` : ''
+      ].filter(Boolean).join('\n');
+
+      try {
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5500));
+        const text = await Promise.race([callGeminiApi([{ text: prompt }], false), timeoutPromise]);
+        const match = String(text || '').match(/\[[\s\S]*?\]/);
+        if (!match) return [];
+        const parsed = JSON.parse(match[0]);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+          .map((item) => String(item || '').replace(/["'\[\]]/g, '').trim())
+          .filter((item) => item.length >= 2 && item.length <= 28)
+          .slice(0, 3);
+      } catch (e) {
+        return [];
+      }
+    }
+
     async function handleSearchClick(isReroll) {
       const input = document.getElementById('searchInput');
       const query = input.value.trim();
       if (!query) {
-        showToast('검색할 지역이나 음식 이름을 입력해 주세요!');
+        showToast('검색할 지역이나 음식, 원하는 분위기를 편하게 입력해 주세요!');
         input.focus();
         return;
       }
@@ -2713,7 +2941,6 @@
       const desiredCount = state.searchCount || 5;
       const vibeText = state.selectedVibes.length > 0 ? state.selectedVibes.join(' ') : '';
       const cleanQuery = query.replace(/현위치\s*주변|주변\s*코스|코스/g, '').trim() || query;
-      const searchTerm = vibeText ? `${cleanQuery} ${vibeText}` : cleanQuery;
 
       const loadingBox = document.getElementById('searchLoadingBox');
       const listEl = document.getElementById('searchResultsList');
@@ -2724,6 +2951,7 @@
 
       try {
         let docs = [];
+        let usedKeywords = [];
         const isNearbyFull = /관광.*맛집|맛집.*관광|볼거리.*먹거리/.test(query) && state.userLocation;
         const isNearbySpotOnly = /관광|산책|볼거리/.test(query) && !/맛집|먹거리|카페/.test(query) && /현위치|주변/.test(query) && state.userLocation;
         const isNearbyFoodOnly = /먹거리|맛집|카페/.test(query) && !/관광|산책|볼거리/.test(query) && /현위치|주변/.test(query) && state.userLocation;
@@ -2742,15 +2970,92 @@
           docs = await callKakaoLocalCategory('FD6', state.userLocation.lng, state.userLocation.lat, 15000, Math.min(15, desiredCount + 5));
         } else {
           const opts = { page: state.kakaoSearchPage || 1 };
-          if (state.userLocation && /현위치|주변|근처/.test(query)) {
+          const nlInfo = parseNaturalKoreanQuery(query, vibeText);
+          if (state.userLocation && (nlInfo.isNearbyHint || /현위치|주변|근처/.test(query))) {
             opts.x = state.userLocation.lng;
             opts.y = state.userLocation.lat;
             opts.radius = 20000;
           }
-          docs = await callKakaoLocalKeyword(searchTerm, Math.min(15, desiredCount + 5), opts);
-          if (docs.length === 0 && vibeText) {
-            // Retry with core query without extra vibe words
-            docs = await callKakaoLocalKeyword(cleanQuery, Math.min(15, desiredCount + 5), opts);
+
+          // Build candidate Kakao search keywords
+          let candidateQueries = [];
+          if (!nlInfo.isNatural) {
+            candidateQueries.push(cleanQuery);
+          } else {
+            // Natural language: try Gemini keyword extraction (if key exists) + local Korean NL parser
+            const aiKeywords = hasGeminiKey() ? await extractKakaoKeywordsWithGemini(query, vibeText) : [];
+            const merged = [...aiKeywords, ...nlInfo.queries];
+            merged.forEach((q) => {
+              const t = String(q || '').trim();
+              if (t && !candidateQueries.includes(t)) candidateQueries.push(t);
+            });
+          }
+
+          const seenIds = new Set();
+          const pushUniqueDocs = (arr) => {
+            (arr || []).forEach((d) => {
+              if (!d || !d.place_name) return;
+              const uid = d.id || `${d.place_name}_${d.address_name || ''}`;
+              if (!seenIds.has(uid)) {
+                seenIds.add(uid);
+                docs.push(d);
+              }
+            });
+          };
+
+          // If multi-intent (e.g., 카페 + 관광지, 맛집 + 산책), query top 2 keywords in parallel and interleave
+          if (nlInfo.multiIntent && candidateQueries.length >= 2) {
+            const topTwo = candidateQueries.slice(0, 2);
+            const perSize = Math.max(3, Math.ceil((desiredCount + 4) / 2));
+            const resultsArr = await Promise.all(
+              topTwo.map((kw) => callKakaoLocalKeyword(kw, Math.min(15, perSize), opts).catch(() => []))
+            );
+            const maxLen = Math.max(resultsArr[0].length, resultsArr[1].length);
+            for (let i = 0; i < maxLen; i += 1) {
+              if (resultsArr[0][i]) pushUniqueDocs([resultsArr[0][i]]);
+              if (resultsArr[1][i]) pushUniqueDocs([resultsArr[1][i]]);
+            }
+            topTwo.forEach((kw, idx) => {
+              if (resultsArr[idx] && resultsArr[idx].length > 0) usedKeywords.push(kw);
+            });
+            // If still short, try remaining fallback keywords
+            for (let k = 2; k < candidateQueries.length && docs.length < desiredCount; k += 1) {
+              const extra = await callKakaoLocalKeyword(candidateQueries[k], Math.min(15, desiredCount + 4), opts).catch(() => []);
+              if (extra.length > 0) {
+                usedKeywords.push(candidateQueries[k]);
+                pushUniqueDocs(extra);
+              }
+            }
+          } else {
+            // Sequential priority search until we gather enough real places
+            for (const kw of candidateQueries) {
+              const resDocs = await callKakaoLocalKeyword(kw, Math.min(15, desiredCount + 5), opts).catch(() => []);
+              if (resDocs.length > 0) {
+                usedKeywords.push(kw);
+                pushUniqueDocs(resDocs);
+                if (docs.length >= desiredCount) break;
+              }
+            }
+            // If direct short query returned 0, run local NL parser fallback
+            if (docs.length === 0 && !nlInfo.isNatural) {
+              for (const kw of nlInfo.queries) {
+                if (candidateQueries.includes(kw)) continue;
+                const resDocs = await callKakaoLocalKeyword(kw, Math.min(15, desiredCount + 5), opts).catch(() => []);
+                if (resDocs.length > 0) {
+                  usedKeywords.push(kw);
+                  pushUniqueDocs(resDocs);
+                  if (docs.length >= desiredCount) break;
+                }
+              }
+            }
+          }
+
+          // Last-resort nearby category search if GPS exists and user asked about nearby without region
+          if (docs.length === 0 && state.userLocation && nlInfo.isNearbyHint) {
+            const cat = nlInfo.wantsCafe ? 'CE7' : (nlInfo.wantsSpot ? 'AT4' : 'FD6');
+            const catDocs = await callKakaoLocalCategory(cat, state.userLocation.lng, state.userLocation.lat, 15000, Math.min(15, desiredCount + 5)).catch(() => []);
+            pushUniqueDocs(catDocs);
+            if (catDocs.length > 0) usedKeywords.push('내 주변');
           }
         }
 
@@ -2758,7 +3063,11 @@
         const filtered = docs.filter((d) => d && d.place_name && !skipSet.has(d.place_name)).slice(0, desiredCount);
 
         state.searchResults = filtered.map((d, idx) => mapKakaoDocToPlace(d, idx));
-        state.searchSource = '카카오맵 100% 실제 매장';
+        const kwLabel = usedKeywords.length > 0 ? usedKeywords.slice(0, 2).join(', ') : '';
+        const showedNlBadge = kwLabel && kwLabel !== cleanQuery;
+        state.searchSource = showedNlBadge
+          ? `자연어 분석("${kwLabel}") · 카카오맵 실제 매장`
+          : '카카오맵 100% 실제 매장';
         state.searchIsDynamicDemo = false;
 
         if (state.searchResults.length > 0) {
@@ -2766,14 +3075,18 @@
           if (firstRegion) renderRegionPortal(firstRegion);
           const hasFood = state.searchResults.some((p) => p.category === '맛집' || p.category === '카페');
           const hasSpot = state.searchResults.some((p) => p.category === '관광지' || p.category === '나들이');
-          if (isNearbyFull) state.searchCategoryFilter = 'all';
+          if (isNearbyFull || (hasFood && hasSpot)) state.searchCategoryFilter = 'all';
           else if (hasFood && !hasSpot) state.searchCategoryFilter = 'food';
           else if (hasSpot && !hasFood) state.searchCategoryFilter = 'spot';
           else state.searchCategoryFilter = 'all';
           document.getElementById('rerollSearchBtn').classList.remove('hidden');
-          showToast(`카카오맵에 실제 등록된 장소 ${state.searchResults.length}곳을 찾았어요!`);
+          if (showedNlBadge) {
+            showToast(`"${kwLabel}"(으)로 이해해 실제 장소 ${state.searchResults.length}곳을 찾았어요!`);
+          } else {
+            showToast(`카카오맵에 실제 등록된 장소 ${state.searchResults.length}곳을 찾았어요!`);
+          }
         } else {
-          showToast('검색된 실제 장소가 없어요. 지역명과 음식 이름을 조금 간단히 적어 다시 검색해 보세요! (예: 함안 맛집)');
+          showToast('검색된 실제 장소가 없어요. 지역명을 함께 적어 다시 검색해 보세요! (예: 함안 조용한 한식 맛집)');
         }
         renderSearchResults();
       } catch (err) {
